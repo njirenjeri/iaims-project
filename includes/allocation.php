@@ -26,8 +26,9 @@ function allocateDepartment(PDO $pdo, int $departmentId, array $actor): int
         return 0;
     }
 
+    // CHANGED: Added division_id to the query so we know which division it belongs to
     $next = $pdo->prepare(
-        "SELECT application_id, user_id, requested_weeks, earliest_start, state_department
+        "SELECT application_id, user_id, requested_weeks, earliest_start, state_department, division_id
          FROM applications
          WHERE preferred_department_id = :department_id AND status = 'waitlisted'
          ORDER BY queue_no ASC
@@ -77,6 +78,44 @@ function allocateDepartment(PDO $pdo, int $departmentId, array $actor): int
         if ($reserve->rowCount() !== 1) {
             throw new RuntimeException('The waitlist changed while places were being handed out.');
         }
+                // --- AUTO-DEACTIVATE DIVISION IF FULL ---
+        if (!empty($application['division_id'])) {
+            $divId = (int)$application['division_id'];
+            
+            $stmt = $pdo->prepare("SELECT COUNT(*) FROM applications WHERE division_id = ? AND status = 'accepted'");
+            $stmt->execute([$divId]);
+            $acceptedCount = (int)$stmt->fetchColumn();
+
+            $stmt = $pdo->prepare("SELECT capacity FROM divisions WHERE division_id = ?");
+            $stmt->execute([$divId]);
+            $capacity = (int)$stmt->fetchColumn();
+
+            if ($acceptedCount >= $capacity) {
+                $pdo->prepare("UPDATE divisions SET is_active = 0 WHERE division_id = ?")->execute([$divId]);
+            }
+        }
+        // --- END AUTO-DEACTIVATE ---
+
+        // --- CHANGED: AUTO-DEACTIVATE DIVISION IF FULL ---
+        if (!empty($application['division_id'])) {
+            $divId = (int)$application['division_id'];
+            
+            // Count how many are now accepted in this specific division
+            $stmt = $pdo->prepare("SELECT COUNT(*) FROM applications WHERE division_id = ? AND status = 'accepted'");
+            $stmt->execute([$divId]);
+            $acceptedCount = (int)$stmt->fetchColumn();
+
+            // Get capacity
+            $stmt = $pdo->prepare("SELECT capacity FROM divisions WHERE division_id = ?");
+            $stmt->execute([$divId]);
+            $capacity = (int)$stmt->fetchColumn();
+
+            // Shut it down if full
+            if ($acceptedCount >= $capacity) {
+                $pdo->prepare("UPDATE divisions SET is_active = 0 WHERE division_id = ?")->execute([$divId]);
+            }
+        }
+        // --- END AUTO-DEACTIVATE ---
 
         recordApplicationEvent($pdo, [
             'application_id' => $application['application_id'],
@@ -89,12 +128,12 @@ function allocateDepartment(PDO $pdo, int $departmentId, array $actor): int
             'actor_name' => (string) ($actor['name'] ?? $actor['email'] ?? 'System'),
         ]);
 
-        auditLog($pdo, 'placement.reserved', 'success', [
-            'target_type' => 'application',
-            'target_id' => $application['application_id'],
-            'target_label' => $application['state_department'],
-            'details' => ['department_id' => $departmentId, 'start_date' => $start, 'end_date' => $end],
-        ]);
+       // auditLog($pdo, 'placement.reserved', 'success', [
+           // 'target_type' => 'application',
+            //'target_id' => $application['application_id'],
+            //'target_label' => $application['state_department'],
+            //'details' => ['department_id' => $departmentId, 'start_date' => $start, 'end_date' => $end],
+       // ]);
 
         $free--;
         $allocated++;

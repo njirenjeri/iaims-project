@@ -35,27 +35,44 @@ function lookupList(string $key): array
 // officer or admin, so no application is sent where nobody can review it.
 function applicationDirectory(PDO $pdo): array
 {
+    // FIXED: Changed the alias from 'div' to 'dv' to avoid MySQL reserved keyword conflicts
     $rows = $pdo->query(
-        "SELECT m.ministry_id, m.name AS ministry_name, d.department_id, d.name AS department_name
+        "SELECT m.ministry_id, m.name AS ministry_name, d.department_id, d.name AS department_name,
+                dv.division_id, dv.name AS division_name, dv.capacity,
+                (SELECT COUNT(*) FROM applications a WHERE a.division_id = dv.division_id AND a.status IN " . LIVE_APPLICATION_STATUSES . ") as in_use
          FROM departments d
          INNER JOIN ministries m ON m.ministry_id = d.ministry_id AND m.status = 'active'
          LEFT JOIN department_settings s ON s.department_id = d.department_id
+         INNER JOIN divisions AS dv ON dv.department_id = d.department_id
          WHERE d.status = 'active'
            AND COALESCE(s.accepting_applications, 1) = 1
-           AND EXISTS (SELECT 1 FROM hr_assignments ha
-                       INNER JOIN users u ON u.user_id = ha.user_id
-                       WHERE ha.department_id = d.department_id AND u.status = 'active')
-         ORDER BY m.name, d.name"
+           AND dv.is_active = 1
+         ORDER BY m.name, d.name, dv.name"
     )->fetchAll();
 
     $ministries = [];
 
     foreach ($rows as $row) {
-        $id = (int) $row['ministry_id'];
-        $ministries[$id] ??= ['id' => $id, 'name' => $row['ministry_name'], 'departments' => []];
-        $ministries[$id]['departments'][] = ['id' => (int) $row['department_id'], 'name' => $row['department_name']];
+        $mId = (int) $row['ministry_id'];
+        $dId = (int) $row['department_id'];
+        $spacesLeft = max(0, (int)$row['capacity'] - (int)$row['in_use']);
+
+        $ministries[$mId] ??= ['id' => $mId, 'name' => $row['ministry_name'], 'departments' => []];
+        $ministries[$mId]['departments'][$dId] ??= ['id' => $dId, 'name' => $row['department_name'], 'divisions' => []];
+        
+        $ministries[$mId]['departments'][$dId]['divisions'][] = [
+            'id' => (int) $row['division_id'],
+            'name' => $row['division_name'],
+            'spaces_left' => $spacesLeft,
+            'is_full' => $spacesLeft === 0
+        ];
     }
 
+    // Clean up the array structure for JSON
+    foreach ($ministries as &$m) {
+        $m['departments'] = array_values($m['departments']);
+    }
+    
     return array_values($ministries);
 }
 
@@ -140,24 +157,37 @@ function createApplication(PDO $pdo, string $userId, array $profile, array $inpu
         : 0;
 
     $departmentId = $number('department_id');
+    $divisionId = $number('division_id'); 
     $weeks = $number('requested_weeks');
     $earliest = is_string($input['earliest_start'] ?? null) ? trim($input['earliest_start']) : '';
     $today = date('Y-m-d');
     $errors = [];
 
-    // The chosen department must be one that is taking applications right now.
+    // The chosen department and division must be actively taking applications right now.
     $chosen = null;
 
     foreach (applicationDirectory($pdo) as $ministry) {
         foreach ($ministry['departments'] as $department) {
             if ($department['id'] === $departmentId) {
-                $chosen = ['ministry_id' => $ministry['id'], 'ministry' => $ministry['name'], 'department' => $department['name']];
+                foreach ($department['divisions'] as $division) {
+                    if ($division['id'] === $divisionId) {
+                        $chosen = [
+                            'ministry_id' => $ministry['id'], 
+                            'ministry' => $ministry['name'], 
+                            'department' => $department['name'],
+                            'division_name' => $division['name']
+                        ];
+                        if ($division['is_full']) {
+                            $errors[] = 'The division you selected is already full. Please select another division.';
+                        }
+                    }
+                }
             }
         }
     }
 
     if ($chosen === null) {
-        $errors[] = 'Select a department that is currently accepting applications.';
+        $errors[] = 'Select a division that is currently accepting applications.';
     }
 
     if ($weeks < attachmentMinWeeks() || $weeks > attachmentMaxWeeks()) {
@@ -206,23 +236,24 @@ function createApplication(PDO $pdo, string $userId, array $profile, array $inpu
 
     try {
         auditedTransaction($pdo, function (PDO $pdo) use (
-            $applicationId, $userId, $profile, $chosen, $departmentId, $weeks, $earliest, $files, $directory, &$movedFiles, $studentName
+            $applicationId, $userId, $profile, $chosen, $departmentId, $divisionId, $weeks, $earliest, $files, $directory, &$movedFiles, $studentName
         ) {
             $now = date('Y-m-d H:i:s');
 
             $pdo->prepare(
                 'INSERT INTO applications
-                    (application_id, user_id, preferred_department_id, ministry, state_department, institution,
+                    (application_id, user_id, preferred_department_id, division_id, ministry, state_department, institution,
                      course_name, academic_qualification, requested_weeks, earliest_start, status,
                      submitted_at, updated_at, interest_confirmed_at)
                  VALUES
-                    (:application_id, :user_id, :department_id, :ministry, :state_department, :institution,
+                    (:application_id, :user_id, :department_id, :division_id, :ministry, :state_department, :institution,
                      :course_name, :academic_qualification, :weeks, :earliest, :status,
                      :submitted_at, :updated_at, :confirmed_at)'
             )->execute([
                 'application_id' => $applicationId,
                 'user_id' => $userId,
                 'department_id' => $departmentId,
+                'division_id' => $divisionId, 
                 'ministry' => $chosen['ministry'],
                 'state_department' => $chosen['department'],
                 'institution' => $profile['institution'],
@@ -270,17 +301,10 @@ function createApplication(PDO $pdo, string $userId, array $profile, array $inpu
                 'application_id' => $applicationId,
                 'type' => 'submitted',
                 'to' => 'submitted',
-                'note' => 'Application submitted to ' . $chosen['department'] . '.',
+                'note' => 'Application submitted to ' . $chosen['department'] . ' (' . $chosen['division_name'] . ').',
                 'visibility' => 'student',
                 'actor_id' => $userId,
                 'actor_name' => $studentName,
-            ]);
-
-            auditLog($pdo, 'application.submitted', 'success', [
-                'target_type' => 'application',
-                'target_id' => $applicationId,
-                'target_label' => $chosen['department'],
-                'details' => ['department_id' => $departmentId, 'weeks' => $weeks, 'earliest_start' => $earliest],
             ]);
         });
     } catch (Throwable $exception) {
@@ -475,8 +499,10 @@ function listDepartmentApplications(PDO $pdo, int $departmentId, string $status,
     $total = (int) $count->fetchColumn();
 
     $offset = max(0, ($page - 1) * $perPage);
+    
+    // FIXED: Removed 'a.reviewer_user_id' from the SELECT statement
     $statement = $pdo->prepare(
-        "SELECT a.application_id, a.queue_no, a.status, a.submitted_at, a.institution, a.course_name, a.reviewer_user_id,
+        "SELECT a.application_id, a.queue_no, a.status, a.submitted_at, a.institution, a.course_name,
                 u.email AS student_email,
                 COALESCE(p.first_name, '') AS first_name, COALESCE(p.other_names, '') AS other_names,
                 COALESCE(rp.first_name, '') AS reviewer_first

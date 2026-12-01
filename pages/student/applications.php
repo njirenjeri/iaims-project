@@ -129,6 +129,13 @@ $directoryJson = json_encode($directory, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX
                                         <div class="form-text">You are considered for this department only.</div>
                                         <div class="invalid-feedback">Select a state department.</div>
                                     </div>
+                                    <div class="col-md-6 mt-3">
+                                            <label for="division_id" class="form-label">Division <span class="text-danger">*</span></label>
+                                                <select class="form-select" id="division_id" name="division_id" required>
+                                                  <option value="">Select a state department first</option>
+                                                 </select>
+                                                    <div class="invalid-feedback">Select a division.</div>
+                                    </div>
                                     <div class="col-md-6">
                                         <label for="requested_weeks" class="form-label">Attachment length (weeks) <span class="text-danger">*</span></label>
                                         <input type="number" class="form-control" id="requested_weeks" name="requested_weeks" value="<?= escapeHtml($old['requested_weeks']) ?>" min="<?= attachmentMinWeeks() ?>" max="<?= attachmentMaxWeeks() ?>" required>
