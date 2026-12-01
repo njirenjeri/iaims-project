@@ -50,6 +50,9 @@ $roleCards = [
     'HR' => 'Reviews applications and manages placements in their department.',
     'HR_ADMIN' => 'Everything an HR officer does, plus capacity, settings and their department\'s staff.',
     'SUPERVISOR' => 'Supervises students placed in one state department.',
+    'DIRECTOR' => 'Read-only oversight of one state department: statistics and charts, with student names. Cannot change anything.',
+    'MINISTRY_DIRECTOR' => 'Read-only oversight of one ministry: statistics and charts across its departments (no student names).',
+    'SYSTEM_DIRECTOR' => 'Read-only oversight of the whole system: statistics and charts across all ministries (no student names).',
     'ADMIN' => 'Manages all users, ministries and the audit log.',
 ];
 

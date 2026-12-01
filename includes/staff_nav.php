@@ -1,11 +1,33 @@
 <?php
 // Sidebar for staff screens. Included by staffPageStart(), which provides $current:
-// 'dashboard', 'applications', 'capacity', 'users', 'ministries' or 'audit'.
+// 'dashboard', 'applications', 'placements', 'capacity', 'users', 'ministries', 'holidays', 'audit',
+// for directors 'dirtrends', 'dirbreakdown', 'dircapacity', 'dirattachment', 'dirworkload' or 'dirstudents',
+// or for supervisors 'attendees', 'mark', 'logs' or 'clearance'.
 $navItems = ['dashboard' => ['Dashboard', 'bi-speedometer2', 'dashboard']];
 
 if (userHasRole('HR') || userHasRole('HR_ADMIN')) {
     $navItems['applications'] = ['Applications', 'bi-inboxes', 'hr-queue'];
+    $navItems['placements'] = ['Placements', 'bi-person-check', 'hr-placements'];
     $navItems['capacity'] = ['Capacity and settings', 'bi-diagram-3', 'hr-capacity'];
+}
+
+if (array_intersect(OVERSIGHT_ROLES, (array) ($_SESSION['user_roles'] ?? []))) {
+    $navItems['dirtrends'] = ['Trends', 'bi-graph-up', 'dir-trends'];
+    $navItems['dirbreakdown'] = ['Breakdowns', 'bi-pie-chart', 'dir-breakdown'];
+    $navItems['dircapacity'] = ['Capacity and pipeline', 'bi-diagram-3', 'dir-capacity'];
+    $navItems['dirattachment'] = ['Attachment performance', 'bi-clipboard-data', 'dir-attachment'];
+    $navItems['dirworkload'] = ['Staff workload', 'bi-person-lines-fill', 'dir-workload'];
+
+    if (userHasRole('DIRECTOR') && !userHasRole('SYSTEM_DIRECTOR') && !userHasRole('MINISTRY_DIRECTOR')) {
+        $navItems['dirstudents'] = ['Students', 'bi-people', 'dir-students']; // names: department level only
+    }
+}
+
+if (userHasRole('SUPERVISOR')) {
+    $navItems['attendees'] = ['My attachees', 'bi-people', 'sup-attendees'];
+    $navItems['mark'] = ['Mark attendance', 'bi-calendar-check', 'sup-attendance'];
+    $navItems['logs'] = ['Weekly logs', 'bi-journal-text', 'sup-logs'];
+    $navItems['clearance'] = ['Clearance and letters', 'bi-patch-check', 'sup-clearance'];
 }
 
 if (userHasRole('ADMIN') || userHasRole('HR_ADMIN')) {
@@ -14,6 +36,7 @@ if (userHasRole('ADMIN') || userHasRole('HR_ADMIN')) {
 
 if (userHasRole('ADMIN')) {
     $navItems['ministries'] = ['Ministries and departments', 'bi-building', 'ministries'];
+    $navItems['holidays'] = ['Public holidays', 'bi-calendar-event', 'holidays'];
     $navItems['audit'] = ['Audit log', 'bi-journal-check', 'audit-log'];
 }
 

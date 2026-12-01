@@ -1,10 +1,27 @@
 <?php
 
+// "My attachment" appears only once the student has accepted a placement offer (a confirmed, finished or
+// ended-early placement). While an offer is still open it is answered from the dashboard banner, and a
+// declined or expired offer never shows the tab. $pdo is the page's connection; this file is included both
+// at page level and from inside a function, hence the global.
+global $pdo;
+$hasAttachment = false;
+
+if (isset($pdo) && $pdo instanceof PDO && !empty($_SESSION['user_id'])) {
+    $accepted = $pdo->prepare("SELECT 1 FROM placements WHERE user_id = :user AND status IN ('confirmed', 'completed', 'terminated') LIMIT 1");
+    $accepted->execute(['user' => (string) $_SESSION['user_id']]);
+    $hasAttachment = (bool) $accepted->fetchColumn();
+}
+
 $navItems = [
     'dashboard' => ['Dashboard', 'bi-speedometer2'],
     'profile' => ['My profile', 'bi-person'],
     'applications' => ['Applications', 'bi-send'],
 ];
+
+if ($hasAttachment) {
+    $navItems['attachment'] = ['My attachment', 'bi-briefcase'];
+}
 $sidebarEmail = $_SESSION['user_email'] ?? '';
 ?>
 <header class="student-topbar d-lg-none">

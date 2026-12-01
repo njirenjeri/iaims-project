@@ -21,6 +21,12 @@ define('PASSWORD_RESET_COOLDOWN_SECONDS', 60);
 define('ATTACHMENT_MIN_WEEKS', 8);
 define('ATTACHMENT_MAX_WEEKS', 12);
 
+// Attachment phase: attendance needed to qualify for clearance, how many days before the last day
+// the clearance request opens, and the time weekly logs are due on the Friday of their week.
+define('ATTENDANCE_REQUIRED_PERCENT', 90);
+define('CLEARANCE_OPENS_DAYS_BEFORE_END', 7);
+define('LOG_DEADLINE_TIME', '17:00');
+
 // Uploaded application documents (outside public URLs; see storage/.htaccess).
 define('STORAGE_PATH', __DIR__ . '/../storage');
 define('MAX_UPLOAD_BYTES', 10 * 1024 * 1024);
