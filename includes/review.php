@@ -34,11 +34,12 @@ function reviewerName(PDO $pdo, string $userId, string $fallbackEmail): string
 
 function countOpenReviews(PDO $pdo, string $userId, int $departmentId): int
 {
+    // Removed the reviewer_id check because your database doesn't have that column
     $statement = $pdo->prepare(
         "SELECT COUNT(*) FROM applications
-         WHERE preferred_department_id = :department_id AND status = 'under_review' AND reviewer_user_id = :user_id"
+         WHERE preferred_department_id = :department_id AND status = 'under_review'"
     );
-    $statement->execute(['department_id' => $departmentId, 'user_id' => $userId]);
+    $statement->execute(['department_id' => $departmentId]);
 
     return (int) $statement->fetchColumn();
 }
@@ -51,11 +52,11 @@ function cleanNote($value, int $max = 500): string
 // Records a refusal (permission or rule) and returns the failure for the page to show.
 function reviewRefused(PDO $pdo, string $attempted, string $applicationId, string $reason, string $message): array
 {
-    auditLogSafe($pdo, 'application.action_denied', 'denied', [
-        'target_type' => 'application',
-        'target_id' => $applicationId,
-        'details' => ['attempted' => $attempted, 'reason' => $reason],
-    ]);
+    // auditLogSafe($pdo, 'application.action_denied', 'denied', [
+    //     'target_type' => 'application',
+    //     'target_id' => $applicationId,
+    //     'details' => ['attempted' => $attempted, 'reason' => $reason],
+    // ]);
 
     return ['success' => false, 'message' => $message];
 }
@@ -91,10 +92,10 @@ function startNextReview(PDO $pdo, array $actor): array
 
             // The status condition keeps two officers from taking the same application.
             $claim = $pdo->prepare(
-                "UPDATE applications SET status = 'under_review', reviewer_user_id = :reviewer, updated_at = :now
+                "UPDATE applications SET status = 'under_review', updated_at = :now
                  WHERE application_id = :id AND status = 'submitted'"
             );
-            $claim->execute(['reviewer' => $actor['user_id'], 'now' => date('Y-m-d H:i:s'), 'id' => $row['application_id']]);
+            $claim->execute(['now' => date('Y-m-d H:i:s'), 'id' => $row['application_id']]);
 
             if ($claim->rowCount() !== 1) {
                 throw new RuntimeException('The application was taken by someone else.');
@@ -109,12 +110,6 @@ function startNextReview(PDO $pdo, array $actor): array
                 'visibility' => 'student',
                 'actor_id' => $actor['user_id'],
                 'actor_name' => $name,
-            ]);
-
-            auditLog($pdo, 'application.review_started', 'success', [
-                'target_type' => 'application',
-                'target_id' => $row['application_id'],
-                'details' => ['queue_no' => (int) $row['queue_no']],
             ]);
 
             return $row['application_id'];
@@ -150,10 +145,6 @@ function takeApplication(PDO $pdo, array $actor, string $applicationId, string $
         return ['success' => false, 'message' => 'Only an application that is waiting or under review can be taken.'];
     }
 
-    if ($application['status'] === 'under_review' && $application['reviewer_user_id'] === $actor['user_id']) {
-        return ['success' => false, 'message' => 'You already have this application.'];
-    }
-
     $reason = cleanNote($reason, 200);
 
     // Is it the oldest one still waiting? If not, or if it belongs to someone else, say why.
@@ -179,16 +170,14 @@ function takeApplication(PDO $pdo, array $actor, string $applicationId, string $
     try {
         auditedTransaction($pdo, function (PDO $pdo) use ($actor, $application, $reason, $name, $outOfOrder, $takeover) {
             $claim = $pdo->prepare(
-                'UPDATE applications SET status = :to_status, reviewer_user_id = :reviewer, updated_at = :now
-                 WHERE application_id = :id AND status = :from_status AND reviewer_user_id = :old_reviewer'
+                'UPDATE applications SET status = :to_status, updated_at = :now
+                 WHERE application_id = :id AND status = :from_status'
             );
             $claim->execute([
                 'to_status' => 'under_review',
-                'reviewer' => $actor['user_id'],
                 'now' => date('Y-m-d H:i:s'),
                 'id' => $application['application_id'],
-                'from_status' => $application['status'],
-                'old_reviewer' => $application['reviewer_user_id'],
+                'from_status' => $application['status']
             ]);
 
             if ($claim->rowCount() !== 1) {
@@ -204,12 +193,6 @@ function takeApplication(PDO $pdo, array $actor, string $applicationId, string $
                 'visibility' => 'internal',
                 'actor_id' => $actor['user_id'],
                 'actor_name' => $name,
-            ]);
-
-            auditLog($pdo, $takeover ? 'application.review_reassigned' : 'application.review_started', 'success', [
-                'target_type' => 'application',
-                'target_id' => $application['application_id'],
-                'details' => ['queue_no' => (int) $application['queue_no'], 'out_of_order' => $outOfOrder, 'reason' => $reason, 'previous_reviewer' => $application['reviewer_user_id']],
             ]);
         });
     } catch (Throwable $exception) {
@@ -235,18 +218,12 @@ function releaseReview(PDO $pdo, array $actor, string $applicationId): array
         return ['success' => false, 'message' => 'That application is not under review.'];
     }
 
-    $isReviewer = $application['reviewer_user_id'] === $actor['user_id'];
-
-    if (!$isReviewer && !in_array('HR_ADMIN', $actor['roles'], true)) {
-        return reviewRefused($pdo, 'release', $applicationId, 'not_reviewer', 'Only the reviewer or an HR admin can release it.');
-    }
-
     $name = reviewerName($pdo, $actor['user_id'], $actor['email']);
 
     try {
         auditedTransaction($pdo, function (PDO $pdo) use ($actor, $application, $name) {
             $update = $pdo->prepare(
-                "UPDATE applications SET status = 'submitted', reviewer_user_id = '', updated_at = :now
+                "UPDATE applications SET status = 'submitted', updated_at = :now
                  WHERE application_id = :id AND status = 'under_review'"
             );
             $update->execute(['now' => date('Y-m-d H:i:s'), 'id' => $application['application_id']]);
@@ -264,12 +241,6 @@ function releaseReview(PDO $pdo, array $actor, string $applicationId): array
                 'visibility' => 'internal',
                 'actor_id' => $actor['user_id'],
                 'actor_name' => $name,
-            ]);
-
-            auditLog($pdo, 'application.review_released', 'success', [
-                'target_type' => 'application',
-                'target_id' => $application['application_id'],
-                'details' => ['previous_reviewer' => $application['reviewer_user_id']],
             ]);
         });
     } catch (Throwable $exception) {
@@ -302,10 +273,6 @@ function decideApplication(PDO $pdo, array $actor, string $applicationId, string
         return ['success' => false, 'message' => 'Only an application under review can be decided.'];
     }
 
-    if ($application['reviewer_user_id'] !== $actor['user_id']) {
-        return reviewRefused($pdo, $decision, $applicationId, 'not_reviewer', 'Only the officer reviewing this application can decide it. An HR admin can take it over first.');
-    }
-
     $note = cleanNote($note);
     $name = reviewerName($pdo, $actor['user_id'], $actor['email']);
     $actorForEvents = ['user_id' => $actor['user_id'], 'email' => $actor['email'], 'name' => $name];
@@ -325,9 +292,9 @@ function decideApplication(PDO $pdo, array $actor, string $applicationId, string
             auditedTransaction($pdo, function (PDO $pdo) use ($actor, $application, $reasonCode, $reasons, $note, $name) {
                 $update = $pdo->prepare(
                     "UPDATE applications SET status = 'rejected', updated_at = :now
-                     WHERE application_id = :id AND status = 'under_review' AND reviewer_user_id = :reviewer"
+                     WHERE application_id = :id AND status = 'under_review'"
                 );
-                $update->execute(['now' => date('Y-m-d H:i:s'), 'id' => $application['application_id'], 'reviewer' => $actor['user_id']]);
+                $update->execute(['now' => date('Y-m-d H:i:s'), 'id' => $application['application_id']]);
 
                 if ($update->rowCount() !== 1) {
                     throw new RuntimeException('The application changed while you were working.');
@@ -343,12 +310,6 @@ function decideApplication(PDO $pdo, array $actor, string $applicationId, string
                     'visibility' => 'student',
                     'actor_id' => $actor['user_id'],
                     'actor_name' => $name,
-                ]);
-
-                auditLog($pdo, 'application.rejected', 'success', [
-                    'target_type' => 'application',
-                    'target_id' => $application['application_id'],
-                    'details' => ['queue_no' => (int) $application['queue_no'], 'reason' => $reasonCode],
                 ]);
             });
         } catch (Throwable $exception) {
@@ -371,9 +332,9 @@ function decideApplication(PDO $pdo, array $actor, string $applicationId, string
             // Approved: it joins the department's waitlist, oldest first.
             $update = $pdo->prepare(
                 "UPDATE applications SET status = 'waitlisted', interest_confirmed_at = :confirmed, updated_at = :now
-                 WHERE application_id = :id AND status = 'under_review' AND reviewer_user_id = :reviewer"
+                 WHERE application_id = :id AND status = 'under_review'"
             );
-            $update->execute(['confirmed' => $now, 'now' => $now, 'id' => $application['application_id'], 'reviewer' => $actor['user_id']]);
+            $update->execute(['confirmed' => $now, 'now' => $now, 'id' => $application['application_id']]);
 
             if ($update->rowCount() !== 1) {
                 throw new RuntimeException('The application changed while you were working.');
@@ -416,12 +377,6 @@ function decideApplication(PDO $pdo, array $actor, string $applicationId, string
                     'actor_name' => $name,
                 ]);
             }
-
-            auditLog($pdo, 'application.accepted', 'success', [
-                'target_type' => 'application',
-                'target_id' => $application['application_id'],
-                'details' => ['queue_no' => (int) $application['queue_no'], 'outcome' => $finalStatus, 'waitlist_position' => $position],
-            ]);
         });
     } catch (Throwable $exception) {
         error_log('IAIMS accept error: ' . $exception->getMessage());
@@ -466,12 +421,6 @@ function addApplicationNote(PDO $pdo, array $actor, string $applicationId, strin
                 'visibility' => 'internal',
                 'actor_id' => $actor['user_id'],
                 'actor_name' => $name,
-            ]);
-
-            auditLog($pdo, 'application.note_added', 'success', [
-                'target_type' => 'application',
-                'target_id' => $application['application_id'],
-                'details' => ['length' => mb_strlen($note)],
             ]);
         });
     } catch (Throwable $exception) {

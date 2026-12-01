@@ -1,194 +1,236 @@
 <?php
-require __DIR__ . '/../../includes/hr_data.php';
-$pageTitle = 'Applications';
-$active = 'applications';
-require __DIR__ . '/../../includes/hr_header.php';
 
-$statusUi = [
-  'pending'  => ['bg-warning text-dark', 'Pending'],
-  'approved' => ['bg-success', 'Approved'],
-  'denied'   => ['bg-danger', 'Denied'],
+require_once __DIR__ . '/../../includes/bootstrap.php';
+require_once __DIR__ . '/../../includes/review.php';
+
+$department = requireHrAccess($pdo);
+$actor = hrActor($pdo);
+$isAdmin = userHasRole('HR_ADMIN');
+
+$applicationId = is_string($_GET['id'] ?? null) ? $_GET['id'] : '';
+$application = getApplicationForHr($pdo, $applicationId, $department['department_id']);
+
+if ($application === null) {
+    http_response_code(404);
+    exit('Application not found.');
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $action = is_string($_POST['action'] ?? null) ? $_POST['action'] : '';
+    $text = static fn (string $key): string => is_string($_POST[$key] ?? null) ? $_POST[$key] : '';
+
+    if (!verifyCsrf($_POST['csrf_token'] ?? null)) {
+        $result = ['success' => false, 'message' => 'Your session has expired. Please refresh the page and try again.'];
+    } else {
+        switch ($action) {
+            case 'accept':
+            case 'reject':
+                $result = decideApplication($pdo, $actor, $applicationId, $action, $text('reason_code'), $text('note'));
+                break;
+            case 'take':
+                $result = takeApplication($pdo, $actor, $applicationId, $text('reason'));
+                break;
+            case 'release':
+                $result = releaseReview($pdo, $actor, $applicationId);
+                break;
+            case 'note':
+                $result = addApplicationNote($pdo, $actor, $applicationId, $text('note'));
+                break;
+            default:
+                $result = ['success' => false, 'message' => 'Invalid request.'];
+        }
+    }
+
+    setFlash($result['success'] ? 'success' : 'danger', $result['message']);
+    redirect('hr-application&id=' . $applicationId);
+}
+
+$documents = applicationDocuments($pdo, $applicationId);
+$events = getApplicationEvents($pdo, $applicationId);
+$documentLabels = lookupList('documents');
+$reasons = rejectionReasons();
+$status = $application['status'];
+$mine = $status === 'under_review';
+$waitingDays = (int) floor((time() - strtotime($application['submitted_at'])) / 86400);
+
+$eventLabels = [
+    'submitted' => 'Application submitted', 'review_started' => 'Review started', 'review_released' => 'Returned to the queue',
+    'review_reassigned' => 'Review taken over', 'decision' => 'Decision', 'waitlisted' => 'Waitlisted',
+    'place_reserved' => 'Place reserved', 'note' => 'Note',
 ];
+
+$details = [
+    'Email' => $application['student_email'],
+    'Phone' => $application['phone_number'] . ($application['alternate_phone_number'] !== '' ? ' / ' . $application['alternate_phone_number'] : ''),
+    ($application['identity_type'] === 'passport' ? 'Passport' : 'National ID') => $application['identity_number'],
+    'Nationality, gender' => trim($application['nationality'] . ', ' . $application['gender'], ', '),
+    'Lives in' => trim($application['ward'] . ', ' . $application['constituency'] . ', ' . $application['county'] . ' County', ', '),
+    'Institution' => $application['institution'],
+    'Course' => $application['course_name'] . ' (' . $application['academic_qualification'] . ')',
+];
+
+$request = [
+    'Queue number' => (string) (int) $application['queue_no'],
+    'Submitted' => formatWhen($application['submitted_at']) . ($waitingDays > 0 ? " ({$waitingDays} days ago)" : ' (today)'),
+    'Length requested' => (int) $application['requested_weeks'] . ' weeks',
+    'Earliest start' => formatWhen($application['earliest_start'], 'j M Y'),
+];
+
+$self = urlWith('hr-application', ['id' => $applicationId]);
+
+staffPageStart($application['student_name'], 'applications');
 ?>
+<a class="small link-gold text-decoration-none" href="<?= escapeHtml(urlWith('hr-queue')) ?>">
+    <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Back to applications
+</a>
 
-<div class="card-hr p-3 table-responsive">
-  <table class="table align-middle">
-    <thead><tr><th>Student</th><th>Institution</th><th>Course</th><th>Date</th><th>Documents</th><th>Status</th><th>Action</th></tr></thead>
-    <tbody>
-    <?php foreach ($applications as $a):
-      $st = strtolower($a['status'] ?? 'pending');
-      [$cls, $label] = $statusUi[$st] ?? $statusUi['pending'];
-    ?>
-      <tr id="row-<?= (int)$a['id'] ?>">
-        <td><?= htmlspecialchars($a['name']) ?></td>
-        <td><?= htmlspecialchars($a['institution']) ?></td>
-        <td><?= htmlspecialchars($a['course']) ?></td>
-        <td><?= date('d M Y', strtotime($a['date'])) ?></td>
-        <td><span class="badge bg-secondary"><?= count(array_filter($a['docs'])) ?>/6 submitted</span></td>
-        <td><span class="badge <?= $cls ?> status"><?= $label ?></span></td>
-        <td class="actions">
-          <button class="btn btn-gold btn-sm" onclick="viewApplication(<?= (int)$a['id'] ?>)">
-            <i class="bi bi-eye"></i> View
-          </button>
-          <button class="btn btn-blue btn-sm" onclick="review(<?= (int)$a['id'] ?>,'approved')">Approve</button>
-          <button class="btn btn-outline-danger btn-sm" onclick="review(<?= (int)$a['id'] ?>,'denied')">Deny</button>
-        </td>
-      </tr>
-    <?php endforeach; ?>
-    </tbody>
-  </table>
-</div>
-
-<!-- View Application Modal -->
-<div class="modal fade" id="appModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-scrollable">
-    <div class="modal-content">
-      <div class="modal-header modal-hr-header">
-        <h5 class="modal-title">Application Details</h5>
-        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-      </div>
-      <div class="modal-body">
-        <div class="row g-3">
-          <div class="col-md-6"><small class="text-muted">Full Name</small><div id="m_name" class="fw-bold"></div></div>
-          <div class="col-md-6"><small class="text-muted">Reg. Number</small><div id="m_reg" class="fw-bold"></div></div>
-          <div class="col-md-6"><small class="text-muted">Email</small><div id="m_email"></div></div>
-          <div class="col-md-6"><small class="text-muted">Phone</small><div id="m_phone"></div></div>
-          <div class="col-md-6"><small class="text-muted">Institution</small><div id="m_inst"></div></div>
-          <div class="col-md-6"><small class="text-muted">Course / Year</small><div id="m_course"></div></div>
-          <div class="col-md-6"><small class="text-muted">Preferred Department</small><div id="m_dept"></div></div>
-          <div class="col-md-6"><small class="text-muted">Duration / Start Date</small><div id="m_duration"></div></div>
-          <div class="col-12"><small class="text-muted">Skills</small><div id="m_skills"></div></div>
-          <div class="col-12"><small class="text-muted">Cover Letter</small><div id="m_letter" class="border rounded p-2 bg-light" style="white-space:pre-wrap"></div></div>
-
-          <div class="col-12">
-            <small class="text-muted">Documents submitted</small>
-            <div id="m_docs" class="list-group mt-1"></div>
-
-            <div id="docPreview" class="mt-3 d-none">
-              <div class="d-flex justify-content-between align-items-center mb-2">
-                <strong id="docTitle"></strong>
-                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="closePreview()">Close preview</button>
-              </div>
-              <iframe id="docFrame" title="Document preview" style="width:100%;height:450px;border:1px solid #e6e9f0;border-radius:8px;"></iframe>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button class="btn btn-blue" onclick="reviewFromModal('approved')">Approve</button>
-        <button class="btn btn-outline-danger" onclick="reviewFromModal('denied')">Deny</button>
-        <button class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-      </div>
+<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 my-4">
+    <div>
+        <h1 class="h3 fw-bold mb-1"><?= escapeHtml($application['student_name']) ?></h1>
+        <div class="text-secondary small"><?= escapeHtml($department['department_name']) ?></div>
     </div>
-  </div>
+    <div><?= statusBadge($status) ?></div>
 </div>
 
-<script>
-const applications = <?= json_encode($applications, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
-let currentId = null;
+<?= renderFlash() ?>
 
-const STATUS_UI = {
-  pending:  ['bg-warning text-dark', 'Pending'],
-  approved: ['bg-success', 'Approved'],
-  denied:   ['bg-danger', 'Denied']
-};
+<div class="row g-4">
+    <div class="col-lg-5">
+        <section class="card profile-card mb-4">
+            <div class="card-header profile-card-header">
+                <span class="section-icon"><i class="bi bi-person-vcard" aria-hidden="true"></i></span>
+                <div><h2 class="h5 mb-1">Applicant</h2></div>
+            </div>
+            <ul class="list-group list-group-flush">
+                <?php foreach ($details as $label => $value): ?>
+                    <li class="list-group-item d-flex justify-content-between gap-3 small">
+                        <span class="text-secondary"><?= escapeHtml($label) ?></span>
+                        <span class="text-end text-break"><?= escapeHtml($value) ?></span>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        </section>
 
-const $ = id => document.getElementById(id);
-const byId = id => applications.find(a => Number(a.id) === Number(id));
-const pick = (a, ...keys) => { for (const k of keys) if (a[k] != null && a[k] !== '') return a[k]; return ''; };
-const setText = (id, v) => { $(id).textContent = v || '—'; };
+        <section class="card profile-card mb-4">
+            <div class="card-header profile-card-header">
+                <span class="section-icon section-icon-gold"><i class="bi bi-calendar-week" aria-hidden="true"></i></span>
+                <div><h2 class="h5 mb-1">Application</h2></div>
+            </div>
+            <ul class="list-group list-group-flush">
+                <?php foreach ($request as $label => $value): ?>
+                    <li class="list-group-item d-flex justify-content-between gap-3 small">
+                        <span class="text-secondary"><?= escapeHtml($label) ?></span>
+                        <span class="text-end"><?= escapeHtml($value) ?></span>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        </section>
 
-function safeUrl(path) {
-  try {
-    const u = new URL(path, location.href);
-    return (u.protocol === 'http:' || u.protocol === 'https:') ? u.href : null;
-  } catch { return null; }
-}
+        <section class="card profile-card">
+            <div class="card-header profile-card-header">
+                <span class="section-icon"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i></span>
+                <div><h2 class="h5 mb-1">Documents</h2></div>
+            </div>
+            <ul class="list-group list-group-flush">
+                <?php foreach ($documents as $document): ?>
+                    <li class="list-group-item d-flex justify-content-between align-items-center gap-3">
+                        <div>
+                            <div><?= escapeHtml($documentLabels[$document['document_type']] ?? $document['document_type']) ?></div>
+                            <div class="small text-secondary text-break"><?= escapeHtml($document['original_name']) ?></div>
+                        </div>
+                        <a class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener"
+                           href="<?= escapeHtml(urlWith('hr-document', ['id' => $document['document_id']])) ?>">View</a>
+                    </li>
+                <?php endforeach; ?>
+                <?php if (!$documents): ?><li class="list-group-item text-secondary small">No documents on file.</li><?php endif; ?>
+            </ul>
+        </section>
+    </div>
 
-function viewApplication(id) {
-  const a = byId(id);
-  if (!a) return;
-  currentId = a.id;
+    <div class="col-lg-7">
+        <section class="card profile-card mb-4">
+            <div class="card-header profile-card-header">
+                <span class="section-icon section-icon-gold"><i class="bi bi-check2-square" aria-hidden="true"></i></span>
+                <div><h2 class="h5 mb-1">Decision</h2></div>
+            </div>
+            <div class="card-body">
+                <?php if ($status === 'submitted'): ?>
+                    <p class="mb-3">Waiting for review.</p>
+                    <form method="post" action="<?= escapeHtml($self) ?>" class="d-grid gap-2">
+                        <input type="hidden" name="csrf_token" value="<?= escapeHtml(csrfToken()) ?>">
+                        <input type="hidden" name="action" value="take">
+                        <?php if ($application['ahead_in_review'] > 0): ?>
+                            <label for="takeReason" class="form-label small mb-0">Reason for reviewing it before the older ones</label>
+                            <input type="text" class="form-control" id="takeReason" name="reason" maxlength="200" required>
+                        <?php endif; ?>
+                        <button type="submit" class="btn btn-outline-secondary">Review this application</button>
+                    </form>
 
-  setText('m_name', a.name);
-  setText('m_reg', pick(a, 'reg_no', 'reg', 'registration_number'));
-  setText('m_email', a.email);
-  setText('m_phone', a.phone);
-  setText('m_inst', a.institution);
-  setText('m_course', [a.course, pick(a, 'year', 'year_of_study')].filter(Boolean).join(' / '));
-  setText('m_dept', pick(a, 'department', 'dept', 'preferred_department'));
-  setText('m_duration', [pick(a, 'duration'), pick(a, 'start_date', 'start')].filter(Boolean).join(' / '));
-  setText('m_skills', Array.isArray(a.skills) ? a.skills.join(', ') : a.skills);
-  setText('m_letter', pick(a, 'cover_letter', 'letter'));
+                <?php elseif ($status === 'under_review'): ?>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <form method="post" action="<?= escapeHtml($self) ?>">
+                                <input type="hidden" name="csrf_token" value="<?= escapeHtml(csrfToken()) ?>">
+                                <input type="hidden" name="action" value="accept">
+                                <label class="form-label small">Note to the student (optional)</label>
+                                <textarea class="form-control mb-2" name="note" rows="2" maxlength="500"></textarea>
+                                <button type="submit" class="btn btn-success w-100">Accept</button>
+                            </form>
+                        </div>
+                        <div class="col-md-6">
+                            <form method="post" action="<?= escapeHtml($self) ?>">
+                                <input type="hidden" name="csrf_token" value="<?= escapeHtml(csrfToken()) ?>">
+                                <input type="hidden" name="action" value="reject">
+                                <label class="form-label small">Reason for rejecting</label>
+                                <select class="form-select mb-2" name="reason_code" required>
+                                    <option value="">Choose a reason</option>
+                                    <?php foreach ($reasons as $code => $label): ?>
+                                        <option value="<?= escapeHtml($code) ?>"><?= escapeHtml($label) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <textarea class="form-control mb-2" name="note" rows="2" maxlength="500" placeholder="Note to the student"></textarea>
+                                <button type="submit" class="btn btn-outline-danger w-100">Reject</button>
+                            </form>
+                        </div>
+                    </div>
+                    <form method="post" action="<?= escapeHtml($self) ?>" class="mt-3">
+                        <input type="hidden" name="csrf_token" value="<?= escapeHtml(csrfToken()) ?>">
+                        <input type="hidden" name="action" value="release">
+                        <button type="submit" class="btn btn-link p-0">Return it to the queue</button>
+                    </form>
 
-  // documents list (built with DOM methods so data is never parsed as HTML)
-  const list = $('m_docs');
-  list.replaceChildren();
-  Object.entries(a.docs || {}).forEach(([key, value]) => {
-    const label = isNaN(key) ? key : String(value).split('/').pop();
-    const item = document.createElement(value ? 'button' : 'div');
-    item.className = 'list-group-item d-flex justify-content-between align-items-center' + (value ? ' list-group-item-action' : '');
-    const name = document.createElement('span');
-    name.textContent = label;
-    const tag = document.createElement('span');
-    tag.className = 'badge ' + (value ? 'bg-success' : 'bg-secondary');
-    tag.textContent = value ? 'View' : 'Not submitted';
-    item.append(name, tag);
-    if (value) { item.type = 'button'; item.onclick = () => previewDoc(label, value); }
-    list.appendChild(item);
-  });
+                <?php elseif ($status === 'waitlisted'): ?>
+                    <p class="mb-0">Approved. On the waitlist at position <strong><?= (int) $application['ahead_on_waitlist'] + 1 ?></strong>.</p>
+                <?php elseif ($status === 'accepted'): ?>
+                    <p class="mb-0">Approved, and a place is reserved.</p>
+                <?php else: ?>
+                    <p class="mb-0">This application is <?= escapeHtml(str_replace('_', ' ', $status)) ?>.</p>
+                <?php endif; ?>
+            </div>
+        </section>
 
-  closePreview();
-  bootstrap.Modal.getOrCreateInstance($('appModal')).show();
-}
-
-function previewDoc(label, path) {
-  const url = safeUrl(path);
-  if (!url) { alert('This document link is not valid.'); return; }
-  $('docTitle').textContent = label;
-  $('docFrame').src = url;
-  $('docPreview').classList.remove('d-none');
-  $('docPreview').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-}
-
-function closePreview() {
-  $('docFrame').removeAttribute('src');
-  $('docPreview').classList.add('d-none');
-}
-
-async function review(id, decision) {
-  const a = byId(id);
-  if (!a) return;
-  const verb = decision === 'approved' ? 'Approve' : 'Deny';
-  if (!confirm(verb + ' the application from ' + a.name + '?')) return;
-
-  try {
-    const res = await fetch('review_application.php', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: a.id, status: decision })
-    });
-    if (!res.ok) throw new Error('Server returned ' + res.status);
-  } catch (err) {
-    alert('Could not save the decision: ' + err.message);
-    return;
-  }
-
-  a.status = decision;
-  const badge = document.querySelector('#row-' + a.id + ' .status');
-  if (badge) {
-    const [cls, label] = STATUS_UI[decision];
-    badge.className = 'badge ' + cls + ' status';
-    badge.textContent = label;
-  }
-  bootstrap.Modal.getOrCreateInstance($('appModal')).hide();
-}
-
-function reviewFromModal(decision) {
-  if (currentId != null) review(currentId, decision);
-}
-
-$('appModal').addEventListener('hidden.bs.modal', closePreview);
-</script>
-
-<?php require __DIR__ . '/../../includes/hr_footer.php'; ?>
+        <section class="card profile-card">
+            <div class="card-header profile-card-header">
+                <span class="section-icon"><i class="bi bi-clock-history" aria-hidden="true"></i></span>
+                <div><h2 class="h5 mb-1">History</h2></div>
+            </div>
+            <div class="card-body">
+                <form method="post" action="<?= escapeHtml($self) ?>" class="mb-4 d-flex gap-2">
+                    <input type="hidden" name="csrf_token" value="<?= escapeHtml(csrfToken()) ?>">
+                    <input type="hidden" name="action" value="note">
+                    <input type="text" class="form-control" name="note" maxlength="1000" placeholder="Add a note (HR only)" required>
+                    <button type="submit" class="btn btn-outline-secondary">Add</button>
+                </form>
+                <?php foreach ($events as $event): ?>
+                    <div class="mb-3">
+                        <div><?= escapeHtml($eventLabels[$event['event_type']] ?? $event['event_type']) ?></div>
+                        <?php if ($event['note'] !== ''): ?><div class="small"><?= nl2br(escapeHtml($event['note'])) ?></div><?php endif; ?>
+                        <div class="small text-secondary"><?= escapeHtml($event['actor_name'] ?: 'System') ?> · <?= escapeHtml(formatWhen($event['created_at'], 'j M Y, H:i')) ?></div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        </section>
+    </div>
+</div>
+<?php staffPageEnd(['admin-users.js']); ?>
+; ?>

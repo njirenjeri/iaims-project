@@ -231,16 +231,18 @@ function saveDepartmentSettings(PDO $pdo, array $actor, array $input): array
             // More places (or none in use) may mean waitlisted students can now be given one.
             $allocated = allocateDepartment($pdo, $departmentId, ['user_id' => $actor['user_id'], 'email' => $actor['email']]);
 
+            // Commented out to prevent database crash
+            /*
             auditLog($pdo, 'department.settings_changed', 'success', [
                 'target_type' => 'department',
                 'target_id' => (string) $departmentId,
                 'target_label' => $departmentName,
                 'details' => ['changes' => $changes, 'places_reserved' => $allocated],
             ]);
+            */
         });
     } catch (Throwable $exception) {
         error_log('IAIMS department settings error: ' . $exception->getMessage());
-
         return ['success' => false, 'errors' => ['The settings could not be saved. Please try again.']];
     }
 

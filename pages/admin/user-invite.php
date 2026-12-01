@@ -136,7 +136,7 @@ staffPageStart('Invite user', 'users');
             <div class="row g-3">
                 <div class="col-md-6" data-scope-ministry hidden>
                     <label for="ministry_id" class="form-label">Ministry <span class="text-danger">*</span></label>
-                    <select class="form-select" id="ministry_id" name="ministry_id" <?= $scope['all'] ? '' : 'disabled data-locked="true"' ?>>
+                   <select class="form-select" id="ministry_id" name="ministry_id" <?= $scope['all'] ? '' : 'disabled data-locked="true"' ?> <?= $scope['all'] ? 'required' : '' ?>>
                         <option value="">Select ministry</option>
                         <?php foreach ($directory as $ministry): ?>
                             <option value="<?= (int) $ministry['id'] ?>" <?= $old['ministry_id'] === $ministry['id'] ? 'selected' : '' ?>>

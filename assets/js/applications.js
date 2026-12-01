@@ -4,6 +4,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const ministrySelect = document.getElementById("ministry_id");
     const departmentSelect = document.getElementById("department_id");
+    const divisionSelect = document.getElementById("division_id"); // NEW
     const directory = Array.isArray(window.applicationDirectory) ? window.applicationDirectory : [];
     const fileInputs = document.querySelectorAll(".application-file");
     const maxFileSize = 10 * 1024 * 1024;
@@ -34,6 +35,11 @@ document.addEventListener("DOMContentLoaded", () => {
             departmentSelect.value = String(keep);
         }
         departmentSelect.dataset.selected = "";
+        
+        // NEW: When ministry changes, reset divisions
+        if (divisionSelect) {
+            divisionSelect.innerHTML = '<option value="">Select a state department first</option>';
+        }
     }
 
     if (ministrySelect && departmentSelect) {
@@ -42,6 +48,46 @@ document.addEventListener("DOMContentLoaded", () => {
             updateDepartments();
         });
         updateDepartments();
+    }
+
+    /* ---------- NEW: Divisions ---------- */
+    
+    if (departmentSelect && divisionSelect) {
+        departmentSelect.addEventListener("change", function() {
+            const deptId = parseInt(this.value, 10);
+            
+            // Reset division dropdown
+            divisionSelect.innerHTML = '<option value="">Select a division</option>';
+            if (!deptId) return;
+
+            // Find the divisions for this department
+            let divisions = [];
+            directory.forEach(ministry => {
+                const dept = ministry.departments.find(d => d.id === deptId);
+                if (dept && dept.divisions) {
+                    divisions = dept.divisions;
+                }
+            });
+
+            // If no divisions exist
+            if (divisions.length === 0) {
+                divisionSelect.innerHTML = '<option value="">No active divisions found</option>';
+                return;
+            }
+
+            // Add each division to the dropdown
+            divisions.forEach(div => {
+                const option = document.createElement('option');
+                option.value = div.id;
+                if (div.is_full) {
+                    option.textContent = `${div.name} (FULL)`;
+                    option.disabled = true;
+                } else {
+                    option.textContent = `${div.name} (${div.spaces_left} spaces left)`;
+                }
+                divisionSelect.appendChild(option);
+            });
+        });
     }
 
     /* ---------- PDF checks (the server repeats these) ---------- */
