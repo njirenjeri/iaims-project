@@ -13,12 +13,27 @@ if (userHasRole('ADMIN')) {
     return;
 }
 
+if (array_intersect(OVERSIGHT_ROLES, (array) ($_SESSION['user_roles'] ?? []))) {
+    require __DIR__ . '/director/dashboard.php';
+    return;
+}
+
 if (userHasRole('STUDENT')) {
     require __DIR__ . '/student/dashboard.php';
     return;
 }
 
-if (userHasRole('HR') || userHasRole('HR_ADMIN') || userHasRole('SUPERVISOR')) {
+if (userHasRole('SUPERVISOR') && !userHasRole('HR') && !userHasRole('HR_ADMIN')) {
+    require __DIR__ . '/supervisor/dashboard.php';
+    return;
+}
+
+if (userHasRole('HR') || userHasRole('HR_ADMIN')) {
+    require __DIR__ . '/hr/dashboard.php';
+    return;
+}
+
+if (userHasRole('SUPERVISOR')) {
     require __DIR__ . '/staff/home.php';
     return;
 }

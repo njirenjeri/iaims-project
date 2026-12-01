@@ -40,19 +40,21 @@ document.addEventListener("DOMContentLoaded", () => {
             departmentSelect.dataset.selected = "";
         }
 
-        // HR officers, HR admins and supervisors each belong to one state department (the ministry
-        // only narrows the list). System admins need neither.
+        // HR officers, HR admins, supervisors and directors each belong to one state department (the ministry
+        // only narrows the list). Ministry directors pick only a ministry. System roles need neither.
         function update() {
             const role = currentRole();
-            const needsDepartment = role === "HR" || role === "HR_ADMIN" || role === "SUPERVISOR";
+            // Directors belong to one department too; a ministry director needs only a ministry.
+            const needsDepartment = ["HR", "HR_ADMIN", "SUPERVISOR", "DIRECTOR"].includes(role);
+            const needsMinistry = needsDepartment || role === "MINISTRY_DIRECTOR";
 
-            ministryWrap.hidden = !needsDepartment;
+            ministryWrap.hidden = !needsMinistry;
             departmentWrap.hidden = !needsDepartment;
 
             // A ministry or department fixed by the server (HR admins) stays as it is.
             if (ministrySelect.dataset.locked !== "true") {
-                ministrySelect.disabled = !needsDepartment;
-                ministrySelect.required = needsDepartment;
+                ministrySelect.disabled = !needsMinistry;
+                ministrySelect.required = needsMinistry;
             }
 
             if (departmentSelect.dataset.locked !== "true") {

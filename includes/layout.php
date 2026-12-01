@@ -24,6 +24,7 @@ function staffPageStart(string $title, string $current): void
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="<?= escapeHtml(BASE_URL) ?>/assets/css/style.css" rel="stylesheet">
     <link href="<?= escapeHtml(BASE_URL) ?>/assets/css/student-layout.css" rel="stylesheet">
+    <link href="<?= escapeHtml(BASE_URL) ?>/assets/css/attachment.css" rel="stylesheet">
 </head>
 <body class="profile-page">
     <div class="student-shell">
@@ -50,9 +51,41 @@ function staffPageEnd(array $scripts = [], string $inlineScript = ''): void
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="<?= escapeHtml(BASE_URL) ?>/assets/js/alerts.js"></script>
     <?php foreach ($scripts as $script): ?>
-    <script src="<?= escapeHtml(BASE_URL) ?>/assets/js/<?= escapeHtml($script) ?>"></script>
+    <script src="<?= str_starts_with($script, 'https://') ? escapeHtml($script) : escapeHtml(BASE_URL) . '/assets/js/' . escapeHtml($script) ?>"></script>
     <?php endforeach; ?>
 </body>
 </html>
     <?php
+}
+
+// Same frame for student screens that use it ($current is the sidebar item, see student_nav.php).
+// student_nav.php reads $currentPage.
+function studentPageStart(string $title, string $current): void
+{
+    $currentPage = $current;
+    ?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><?= escapeHtml($title) ?> | <?= escapeHtml(APP_NAME) ?></title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="<?= escapeHtml(BASE_URL) ?>/assets/css/style.css" rel="stylesheet">
+    <link href="<?= escapeHtml(BASE_URL) ?>/assets/css/student-layout.css" rel="stylesheet">
+    <link href="<?= escapeHtml(BASE_URL) ?>/assets/css/attachment.css" rel="stylesheet">
+</head>
+<body class="profile-page">
+    <div class="student-shell">
+        <?php require __DIR__ . '/student_nav.php'; ?>
+
+        <div class="student-main">
+            <main class="student-container">
+    <?php
+}
+
+function studentPageEnd(array $scripts = []): void
+{
+    staffPageEnd($scripts);
 }

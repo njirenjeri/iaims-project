@@ -109,7 +109,8 @@ function ensureRole(PDO $pdo, string $name): int
     return (int) $pdo->lastInsertId();
 }
 
-// Gives the account its role rows and, for HR and supervisors, the department row.
+// Gives the account its role rows and its scope row: a department for HR, supervisors and directors,
+// a ministry for ministry directors, none for system admins and system directors.
 function assignStaffRole(PDO $pdo, string $userId, string $role, int $ministryId, int $departmentId, string $assignedBy): void
 {
     foreach (staffRoleNames($role) as $name) {
@@ -123,6 +124,12 @@ function assignStaffRole(PDO $pdo, string $userId, string $role, int $ministryId
     } elseif ($role === 'SUPERVISOR') {
         $pdo->prepare('INSERT INTO supervisor_assignments (user_id, department_id) VALUES (:user_id, :department_id)')
             ->execute(['user_id' => $userId, 'department_id' => $departmentId]);
+    } elseif ($role === 'DIRECTOR') {
+        $pdo->prepare('INSERT INTO director_assignments (user_id, department_id) VALUES (:user_id, :department_id)')
+            ->execute(['user_id' => $userId, 'department_id' => $departmentId]);
+    } elseif ($role === 'MINISTRY_DIRECTOR') {
+        $pdo->prepare('INSERT INTO ministry_director_assignments (user_id, ministry_id) VALUES (:user_id, :ministry_id)')
+            ->execute(['user_id' => $userId, 'ministry_id' => $ministryId]);
     }
 }
 
@@ -133,11 +140,13 @@ function clearStaffRoles(PDO $pdo, string $userId): void
     $pdo->prepare(
         "DELETE ur FROM user_roles ur
          INNER JOIN roles r ON r.role_id = ur.role_id
-         WHERE ur.user_id = :user_id AND r.name IN ('ADMIN', 'HR_ADMIN', 'HR', 'SUPERVISOR')"
+         WHERE ur.user_id = :user_id AND r.name IN ('ADMIN', 'SYSTEM_DIRECTOR', 'MINISTRY_DIRECTOR', 'DIRECTOR', 'HR_ADMIN', 'HR', 'SUPERVISOR')"
     )->execute(['user_id' => $userId]);
 
     $pdo->prepare('DELETE FROM hr_assignments WHERE user_id = :user_id')->execute(['user_id' => $userId]);
     $pdo->prepare('DELETE FROM supervisor_assignments WHERE user_id = :user_id')->execute(['user_id' => $userId]);
+    $pdo->prepare('DELETE FROM director_assignments WHERE user_id = :user_id')->execute(['user_id' => $userId]);
+    $pdo->prepare('DELETE FROM ministry_director_assignments WHERE user_id = :user_id')->execute(['user_id' => $userId]);
 }
 
 function countActiveAdmins(PDO $pdo): int

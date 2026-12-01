@@ -5,13 +5,20 @@ require_once __DIR__ . '/audit.php';
 
 // Who is signed in and what they may see. Pages call these before doing anything else.
 
-// The four staff roles. HR_ADMIN also holds the HR role, so it can do everything an officer can.
+// The staff roles. HR_ADMIN also holds the HR role, so it can do everything an officer can.
+// DIRECTOR is read-only oversight of the whole system (statistics, no changes) and has no department.
+const OVERSIGHT_ROLES = ['SYSTEM_DIRECTOR', 'MINISTRY_DIRECTOR', 'DIRECTOR'];
+
 const STAFF_ROLES = [
     'ADMIN' => 'System admin',
+    'SYSTEM_DIRECTOR' => 'System director',
+    'MINISTRY_DIRECTOR' => 'Ministry director',
+    'DIRECTOR' => 'Director',
     'HR_ADMIN' => 'HR admin',
     'HR' => 'HR officer',
     'SUPERVISOR' => 'Supervisor',
 ];
+
 
 // The single role key that describes a set of role names (the most powerful one wins).
 function staffRoleKey(array $roleNames): string

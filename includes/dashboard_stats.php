@@ -15,7 +15,7 @@ function adminDashboardStats(PDO $pdo): array
          FROM users u
          INNER JOIN user_roles ur ON ur.user_id = u.user_id
          INNER JOIN roles r ON r.role_id = ur.role_id
-         WHERE r.name IN ('ADMIN', 'HR_ADMIN', 'HR', 'SUPERVISOR')
+         WHERE r.name IN ('ADMIN', 'SYSTEM_DIRECTOR', 'MINISTRY_DIRECTOR', 'DIRECTOR', 'HR_ADMIN', 'HR', 'SUPERVISOR')
          GROUP BY u.status"
     )->fetchAll();
 

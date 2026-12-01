@@ -35,6 +35,7 @@ if ($queue['proposed'] > 0) {
     $attention[] = [
         'text' => $queue['proposed'] . ($queue['proposed'] === 1 ? ' place is' : ' places are') . ' reserved and waiting for you to confirm',
         'hint' => 'Choose the supervisor and dates, then send the offer',
+        'url' => urlWith('hr-placements', ['group' => 'confirm']),
     ];
 }
 
@@ -42,6 +43,7 @@ if ($queue['offers_ending_soon'] > 0) {
     $attention[] = [
         'text' => $queue['offers_ending_soon'] . ($queue['offers_ending_soon'] === 1 ? ' offer expires' : ' offers expire') . ' within a day',
         'hint' => 'If there is no answer, the place passes to the next student',
+        'url' => urlWith('hr-placements', ['group' => 'offered']),
     ];
 }
 
@@ -67,6 +69,9 @@ staffPageStart('Dashboard', 'dashboard');
     <div class="d-flex flex-wrap gap-2">
         <a class="btn btn-profile-save" href="<?= escapeHtml(urlWith('hr-queue')) ?>">
             <i class="bi bi-inboxes me-2" aria-hidden="true"></i>Review applications
+        </a>
+        <a class="btn btn-outline-secondary" href="<?= escapeHtml(urlWith('hr-placements')) ?>">
+            <i class="bi bi-person-check me-2" aria-hidden="true"></i>Placements
         </a>
         <a class="btn btn-outline-secondary" href="<?= escapeHtml(urlWith('hr-capacity')) ?>">
             <i class="bi bi-sliders me-2" aria-hidden="true"></i>Capacity and settings
@@ -126,7 +131,7 @@ staffPageStart('Dashboard', 'dashboard');
                     <?php foreach ($attention as $item): ?>
                         <li class="list-group-item py-3">
                             <div><?= escapeHtml($item['text']) ?></div>
-                            <div class="small text-secondary"><?= escapeHtml($item['hint']) ?></div>
+                            <div class="small text-secondary"><?= escapeHtml($item['hint']) ?><?php if (!empty($item['url'])): ?> &middot; <a class="link-gold" href="<?= escapeHtml($item['url']) ?>">Open</a><?php endif; ?></div>
                         </li>
                     <?php endforeach; ?>
                 </ul>

@@ -44,6 +44,7 @@ $publicRoutes = [
     'forgot-password' => __DIR__ . '/pages/forgot-password.php',
     'reset-password' => __DIR__ . '/pages/reset-password.php',
     'accept-invite' => __DIR__ . '/pages/accept-invite.php',
+    'verify-letter' => __DIR__ . '/pages/verify-letter.php', // check a recommendation letter's code
 ];
 
 // Pages that need a signed-in user. Each page then checks the role it needs itself.
@@ -53,6 +54,8 @@ $protectedRoutes = [
     // Students
     'profile' => __DIR__ . '/pages/student/profile.php',
     'applications' => __DIR__ . '/pages/student/applications.php',
+    'attachment' => __DIR__ . '/pages/student/attachment.php',          // overview, attendance, weekly log, clearance tabs
+    'attachment-letter' => __DIR__ . '/pages/student/letter.php',
 
     // System admin and HR admin
     'users' => __DIR__ . '/pages/admin/users.php',
@@ -62,12 +65,32 @@ $protectedRoutes = [
     // System admin
     'ministries' => __DIR__ . '/pages/admin/ministries.php',
     'audit-log' => __DIR__ . '/pages/admin/audit-log.php',
+    'holidays' => __DIR__ . '/pages/admin/holidays.php',
 
     // HR officers and HR admins, each tied to one department (the pages check which of the two)
     'hr-queue' => __DIR__ . '/pages/hr/queue.php',
     'hr-application' => __DIR__ . '/pages/hr/application.php',
     'hr-document' => __DIR__ . '/pages/hr/document.php',
     'hr-capacity' => __DIR__ . '/pages/hr/capacity.php',
+    'hr-placements' => __DIR__ . '/pages/hr/placements.php',   // supervisor, dates and offers
+    'hr-placement' => __DIR__ . '/pages/hr/placement.php',
+
+    // Director: read-only statistics for the whole system
+    'dir-trends' => __DIR__ . '/pages/director/trends.php',
+    'dir-breakdown' => __DIR__ . '/pages/director/breakdown.php',
+    'dir-students' => __DIR__ . '/pages/director/students.php',   // department-level directors only
+    'dir-capacity' => __DIR__ . '/pages/director/capacity.php',
+    'dir-attachment' => __DIR__ . '/pages/director/attachment.php',
+    'dir-workload' => __DIR__ . '/pages/director/workload.php',
+
+    // Supervisors: only the students placed under them (each page checks)
+    'sup-attendees' => __DIR__ . '/pages/supervisor/attendees.php',
+    'sup-attendee' => __DIR__ . '/pages/supervisor/attendee.php',
+    'sup-attendance' => __DIR__ . '/pages/supervisor/attendance.php',
+    'sup-logs' => __DIR__ . '/pages/supervisor/logs.php',
+    'sup-log' => __DIR__ . '/pages/supervisor/log.php',
+    'sup-clearance' => __DIR__ . '/pages/supervisor/clearance.php',
+    'sup-letter' => __DIR__ . '/pages/supervisor/letter.php',
 ];
 
 $page = $_GET['page'] ?? (empty($_SESSION['user_id']) ? 'login' : 'dashboard');

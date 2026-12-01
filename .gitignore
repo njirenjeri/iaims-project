@@ -16,6 +16,8 @@ Thumbs.db
 # Uploaded application documents (personal data)
 /storage/*
 
-
+# Application storage
+/storage/*
+!/storage/.gitkeep
 
 /config/secrets.php

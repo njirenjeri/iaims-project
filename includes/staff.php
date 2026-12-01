@@ -4,7 +4,7 @@ require_once __DIR__ . '/guards.php';
 require_once __DIR__ . '/directory.php';
 
 // Reading staff accounts and checking the details for a new one. Changes live in staff_actions.php.
-// A "staff" user is anyone holding ADMIN, HR_ADMIN, HR or SUPERVISOR; students are not listed here.
+// A "staff" user is anyone holding ADMIN, a director role, HR_ADMIN, HR or SUPERVISOR; students are not listed here.
 // HR officers, HR admins and supervisors each belong to one state department; the ministry follows from it.
 
 const STAFF_STATUSES = ['invited', 'active', 'suspended', 'archived'];
@@ -14,8 +14,10 @@ const STAFF_FROM = "
     LEFT JOIN staff_profiles sp ON sp.user_id = u.user_id
     LEFT JOIN hr_assignments ha ON ha.user_id = u.user_id
     LEFT JOIN supervisor_assignments sa ON sa.user_id = u.user_id
-    LEFT JOIN departments d ON d.department_id = COALESCE(ha.department_id, sa.department_id)
-    LEFT JOIN ministries m ON m.ministry_id = d.ministry_id
+    LEFT JOIN director_assignments da ON da.user_id = u.user_id
+    LEFT JOIN ministry_director_assignments mda ON mda.user_id = u.user_id
+    LEFT JOIN departments d ON d.department_id = COALESCE(ha.department_id, sa.department_id, da.department_id)
+    LEFT JOIN ministries m ON m.ministry_id = COALESCE(d.ministry_id, mda.ministry_id)
 ";
 
 const STAFF_SELECT = "
@@ -26,7 +28,7 @@ const STAFF_SELECT = "
            (SELECT GROUP_CONCAT(r2.name) FROM user_roles ur2
              INNER JOIN roles r2 ON r2.role_id = ur2.role_id
              WHERE ur2.user_id = u.user_id) AS role_names,
-           COALESCE(d.ministry_id, 0) AS ministry_id,
+           COALESCE(m.ministry_id, 0) AS ministry_id,
            COALESCE(m.name, '') AS ministry_name,
            COALESCE(d.department_id, 0) AS department_id,
            COALESCE(d.name, '') AS department_name,
@@ -34,7 +36,7 @@ const STAFF_SELECT = "
 " . STAFF_FROM;
 
 const STAFF_ONLY = "EXISTS (SELECT 1 FROM user_roles ur INNER JOIN roles r ON r.role_id = ur.role_id
-                            WHERE ur.user_id = u.user_id AND r.name IN ('ADMIN', 'HR_ADMIN', 'HR', 'SUPERVISOR'))";
+                            WHERE ur.user_id = u.user_id AND r.name IN ('ADMIN', 'SYSTEM_DIRECTOR', 'MINISTRY_DIRECTOR', 'DIRECTOR', 'HR_ADMIN', 'HR', 'SUPERVISOR'))";
 
 /* ---------- Permissions that depend on who is looking ---------- */
 
@@ -42,7 +44,7 @@ const STAFF_ONLY = "EXISTS (SELECT 1 FROM user_roles ur INNER JOIN roles r ON r.
 function creatableRoles(array $scope): array
 {
     if ($scope['all']) {
-        return ['HR', 'HR_ADMIN', 'SUPERVISOR', 'ADMIN'];
+        return ['HR', 'HR_ADMIN', 'SUPERVISOR', 'DIRECTOR', 'MINISTRY_DIRECTOR', 'SYSTEM_DIRECTOR', 'ADMIN']; // only a system admin creates directors
     }
 
     return $scope['department_id'] > 0 ? ['HR', 'SUPERVISOR'] : [];
@@ -55,7 +57,9 @@ function canViewStaffTarget(array $actor, array $target): bool
         return true;
     }
 
-    return $actor['scope']['department_id'] > 0 && $target['department_id'] === $actor['scope']['department_id'];
+    return $actor['scope']['department_id'] > 0
+        && $target['department_id'] === $actor['scope']['department_id']
+        && in_array($target['role_key'], ['HR', 'HR_ADMIN', 'SUPERVISOR'], true); // never the oversight roles above them
 }
 
 /* ---------- Listing ---------- */
@@ -93,6 +97,11 @@ function staffWhere(array $scope, array $filters): array
         $where[] = "u.status <> 'archived'";
     }
 
+    if (!$scope['all']) {
+        $where[] = "NOT EXISTS (SELECT 1 FROM user_roles ur5 INNER JOIN roles r5 ON r5.role_id = ur5.role_id
+                                WHERE ur5.user_id = u.user_id AND r5.name IN ('ADMIN', 'SYSTEM_DIRECTOR', 'MINISTRY_DIRECTOR', 'DIRECTOR'))";
+    }
+
     if (($filters['role'] ?? '') !== '') {
         $where[] = 'EXISTS (SELECT 1 FROM user_roles ur3 INNER JOIN roles r3 ON r3.role_id = ur3.role_id
                             WHERE ur3.user_id = u.user_id AND r3.name = :role)';
@@ -106,7 +115,7 @@ function staffWhere(array $scope, array $filters): array
     }
 
     if (($filters['ministry'] ?? 0) > 0) {
-        $where[] = 'COALESCE(d.ministry_id, 0) = :ministry';
+        $where[] = 'COALESCE(m.ministry_id, 0) = :ministry';
         $params['ministry'] = $filters['ministry'];
     }
 
@@ -268,8 +277,17 @@ function staffCleanPhone(string $phone): string
 // shown on the form is only there to narrow the list: it follows from the department.
 function resolveStaffScope(PDO $pdo, array $scope, string $role, int $ministryId, int $departmentId): array
 {
-    if ($role === 'ADMIN') {
+    if ($role === 'ADMIN' || $role === 'SYSTEM_DIRECTOR') {
         return [0, 0, '', '', ''];
+    }
+
+    // A ministry director is scoped to a whole ministry, no department.
+    if ($role === 'MINISTRY_DIRECTOR') {
+        $ministry = $pdo->prepare("SELECT ministry_id, name FROM ministries WHERE ministry_id = :id AND status = 'active' LIMIT 1");
+        $ministry->execute(['id' => $ministryId]);
+        $row = $ministry->fetch();
+
+        return $row ? [(int) $row['ministry_id'], 0, $row['name'], '', ''] : [0, 0, '', '', 'Select a ministry.'];
     }
 
     // An HR admin can only act inside their own department, whatever the form says.

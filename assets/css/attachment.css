@@ -1,0 +1,120 @@
+/* Attachment phase: tabs, calendar, week chips, letter. Uses Bootstrap's colour variables so it
+   follows light and dark themes (data-bs-theme). */
+
+.att-tabs {
+    display: flex;
+    gap: 0.25rem;
+    margin-bottom: 1.5rem;
+    border-bottom: 1px solid var(--bs-border-color);
+    overflow-x: auto;
+}
+
+.att-tabs a {
+    padding: 0.65rem 1rem;
+    border-bottom: 2px solid transparent;
+    color: var(--bs-secondary-color);
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.att-tabs a:hover { color: var(--bs-body-color); }
+
+.att-tabs a.active {
+    border-bottom-color: var(--iaims-gold, #c5a044);
+    color: var(--bs-body-color);
+    font-weight: 600;
+}
+
+.att-big { font-size: 2.25rem; font-weight: 600; line-height: 1.1; }
+
+.att-dashed { border-style: dashed !important; background: transparent; }
+
+/* ---------- Calendar ---------- */
+
+.cal-head, .cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.35rem;
+}
+
+.cal-head { margin-bottom: 0.35rem; text-align: center; font-size: 0.8rem; color: var(--bs-secondary-color); }
+
+.cal-cell {
+    display: flex;
+    flex-direction: column;
+    min-height: 4.1rem;
+    padding: 0.4rem 0.5rem;
+    border: 1px solid transparent;
+    border-radius: 0.5rem;
+    background: var(--bs-tertiary-bg);
+    color: var(--bs-body-color);
+    font-size: 0.75rem;
+    text-decoration: none;
+    position: relative;
+}
+
+a.cal-cell:hover { border-color: var(--bs-border-color); color: var(--bs-body-color); }
+
+.cal-num { font-size: 0.9rem; }
+.cal-out { opacity: 0.3; }
+.cal-weekend { background: transparent; color: var(--bs-secondary-color); }
+.cal-off { background: transparent; border: 1px dashed var(--bs-border-color); color: var(--bs-secondary-color); }
+.cal-holiday { background: transparent; border: 1px dashed var(--bs-border-color); }
+.cal-future { background: transparent; border: 1px dashed var(--bs-border-color); color: var(--bs-secondary-color); }
+.cal-unmarked { background: var(--bs-tertiary-bg); color: var(--bs-secondary-color); }
+.cal-present { background: var(--bs-success-bg-subtle); color: var(--bs-success-text-emphasis); }
+.cal-late { background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); }
+.cal-absent { background: var(--bs-danger-bg-subtle); color: var(--bs-danger-text-emphasis); }
+.cal-excused { background: var(--bs-info-bg-subtle); color: var(--bs-info-text-emphasis); }
+.cal-selected { border-color: var(--bs-primary) !important; box-shadow: 0 0 0 2px var(--bs-primary-border-subtle); }
+.cal-query { position: absolute; top: 0.3rem; right: 0.4rem; font-size: 0.7rem; }
+
+.cal-legend { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 1rem; font-size: 0.8rem; color: var(--bs-secondary-color); }
+.cal-legend i { display: inline-block; width: 0.8rem; height: 0.8rem; margin-right: 0.35rem; border-radius: 0.2rem; vertical-align: -0.1rem; }
+
+/* ---------- Week chips ---------- */
+
+.week-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.week-chip {
+    min-width: 3.6rem;
+    padding: 0.35rem 0.6rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 0.5rem;
+    color: var(--bs-body-color);
+    font-size: 0.8rem;
+    text-align: center;
+    text-decoration: none;
+}
+.week-chip.active { border-color: var(--bs-primary); box-shadow: 0 0 0 2px var(--bs-primary-border-subtle); }
+.week-chip small { display: block; color: var(--bs-secondary-color); font-size: 0.7rem; }
+.week-chip.s-approved { background: var(--bs-success-bg-subtle); }
+.week-chip.s-submitted { background: var(--bs-primary-bg-subtle); }
+.week-chip.s-returned { background: var(--bs-danger-bg-subtle); }
+.week-chip.s-draft { background: var(--bs-warning-bg-subtle); }
+.week-chip.s-not_started { opacity: 0.5; }
+
+.log-day textarea { min-height: 5.5rem; }
+
+/* ---------- Letter ---------- */
+
+.letter-page { max-width: 794px; margin: 1.5rem auto; padding: 3rem 3.25rem; background: #fff; color: #111; border: 1px solid #ddd; font-family: Georgia, 'Times New Roman', serif; line-height: 1.55; }
+.letter-page h1 { font-size: 1.15rem; letter-spacing: 0.04em; }
+.letter-meta td { padding: 0.1rem 1rem 0.1rem 0; vertical-align: top; }
+.letter-verify { margin-top: 2rem; padding: 0.75rem 1rem; border: 1px solid #bbb; font-family: system-ui, sans-serif; font-size: 0.8rem; }
+.letter-draft-mark { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 6rem; color: rgba(200, 0, 0, 0.1); transform: rotate(-25deg); pointer-events: none; }
+
+@media print {
+    body { background: #fff !important; }
+    .no-print { display: none !important; }
+    .letter-page { margin: 0; border: 0; padding: 0; max-width: none; }
+}
+
+/* ---------- Oversight charts ---------- */
+
+.chart-box { position: relative; height: 260px; }
+.chart-box.chart-tall { height: 340px; }
+.chart-pair { display: flex; gap: 1rem; }
+.chart-pair-cell { flex: 1 1 0; min-width: 0; margin: 0; display: flex; flex-direction: column; }
+.chart-pair-canvas { position: relative; flex: 1 1 auto; min-height: 0; }
+.oversight-filters .form-select, .oversight-filters .form-control { min-width: 8rem; }
+.chart-table table th[scope="row"] { white-space: nowrap; }

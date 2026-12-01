@@ -223,7 +223,11 @@ staffPageStart($application['student_name'], 'applications');
                     <p class="mb-0">Approved. On the waitlist at position <strong><?= (int) $application['ahead_on_waitlist'] + 1 ?></strong>: the next free place goes to the oldest waitlisted student.</p>
 
                 <?php elseif ($status === 'accepted'): ?>
-                    <p class="mb-0">Approved, and a place is reserved. Confirming the supervisor and dates, and sending the offer, comes with the next step.</p>
+                    <?php $placementRow = $pdo->prepare('SELECT placement_id, status FROM placements WHERE application_id = :id ORDER BY placement_id DESC LIMIT 1');
+                    $placementRow->execute(['id' => $applicationId]);
+                    $placementRow = $placementRow->fetch(); ?>
+                    <p class="mb-2">Approved, and a place is reserved. Next: choose the supervisor and dates, and send the offer.</p>
+                    <?php if ($placementRow): ?><a class="btn btn-profile-save btn-sm" href="<?= escapeHtml(urlWith('hr-placement', ['id' => $placementRow['placement_id']])) ?>">Open the placement</a><?php endif; ?>
 
                 <?php else: ?>
                     <p class="mb-0">This application is <?= escapeHtml(str_replace('_', ' ', $status)) ?>. No further decision is needed.</p>
